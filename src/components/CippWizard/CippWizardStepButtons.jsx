@@ -1,9 +1,10 @@
-import { Button, Stack } from "@mui/material";
+import { Button } from "@mui/material";
 import { useFormState } from "react-hook-form";
 import { createPortal } from "react-dom";
 import { ApiPostCall } from "../../api/ApiCall";
 import { CippApiResults } from "../CippComponents/CippApiResults";
 import { useCippWizardDialog } from "./CippWizardDialogContext";
+import { CippWizardActionsRow } from "./CippWizardActionsRow";
 
 export const CippWizardStepButtons = (props) => {
   const {
@@ -16,8 +17,12 @@ export const CippWizardStepButtons = (props) => {
     noNextButton = false,
     noSubmitButton = false,
     nextButtonDisabled = false,
+    submitButtonDisabled = false,
     replacementBehaviour,
     queryKeys,
+    jobProgress,
+    onSubmit,
+    onSuccess,
     ...other
   } = props;
   const { isValid, isSubmitted, isSubmitting } = useFormState({ control: formControl.control });
@@ -43,24 +48,23 @@ export const CippWizardStepButtons = (props) => {
         newData[key] = value;
       }
     });
-    sendForm.mutate({ url: postUrl, data: newData });
+    onSubmit?.();
+    // onSuccess gets the response and the data that was posted, for a step that queues a follow-up.
+    sendForm.mutate(
+      { url: postUrl, data: newData },
+      onSuccess ? { onSuccess: (response) => onSuccess(response, newData) } : undefined
+    );
   };
 
   const buttonStack = (
-    <Stack
-      alignItems="center"
-      direction="row"
-      justifyContent="flex-end"
-      spacing={2}
-      sx={dialogContext?.actionsEl ? {} : { mt: 3 }}
-    >
+    <CippWizardActionsRow sx={dialogContext?.actionsEl ? {} : { mt: 3 }}>
       {dialogContext?.onClose && (
         <Button
           color="inherit"
           onClick={dialogContext.onClose}
           size="large"
           type="button"
-          sx={{ mr: "auto" }}
+          sx={{ mr: { xs: 0, md: "auto" } }}
         >
           Close
         </Button>
@@ -83,17 +87,27 @@ export const CippWizardStepButtons = (props) => {
       )}
       {!noSubmitButton && currentStep === lastStep && (
         <form onSubmit={formControl.handleSubmit(handleSubmit)}>
-          <Button size="large" type="submit" variant="contained" disabled={sendForm.isPending}>
+          <Button size="large" type="submit" variant="contained" disabled={sendForm.isPending || submitButtonDisabled}>
             {isSubmitted ? "Resubmit" : "Submit"}
           </Button>
         </form>
       )}
-    </Stack>
+      {dialogContext?.completionButton && currentStep === lastStep && sendForm.isSuccess && (
+        <Button
+          size="large"
+          variant="contained"
+          color={dialogContext.completionButton.color ?? "primary"}
+          onClick={dialogContext.completionButton.onClick}
+        >
+          {dialogContext.completionButton.label}
+        </Button>
+      )}
+    </CippWizardActionsRow>
   );
 
   return (
     <>
-      <CippApiResults apiObject={sendForm} />
+      <CippApiResults apiObject={sendForm} jobProgress={jobProgress} />
       {dialogContext?.actionsEl ? createPortal(buttonStack, dialogContext.actionsEl) : buttonStack}
     </>
   );
